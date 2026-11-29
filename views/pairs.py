@@ -7,6 +7,7 @@ from views.common import (BLUE, GREEN, GREY, ORANGE, RED, DataError, active, get
                           pct, show_chart, ticker_options)
 
 st.title("Pairs trading")
+st.caption("Skills: Engle-Granger cointegration (statsmodels), rolling hedge ratio, z-score signals, half-life, backtest after costs.")
 st.write("Two stocks that usually move together sometimes drift apart. The strategy buys the cheap one, sells the expensive one, and closes when the gap is back to normal.")
 
 st.session_state.setdefault("pair_a", "V")

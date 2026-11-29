@@ -54,6 +54,12 @@ def get_sma_portfolio(tickers: tuple, weights: tuple) -> dict:
 
 
 @st.cache_data(ttl=REFRESH_SECONDS, show_spinner=False)
+def get_price_history(ticker: str) -> pd.Series:
+    closes = data.get_closes([ticker], period="2y")
+    return closes[ticker].dropna() if ticker in closes else pd.Series(dtype=float)
+
+
+@st.cache_data(ttl=REFRESH_SECONDS, show_spinner=False)
 def get_scan() -> pd.DataFrame:
     return pd.DataFrame(sma.scan(data.get_closes(UNIVERSE)))
 

@@ -5,7 +5,9 @@ Each check scans every ticker of quant/universe.py (plus the WATCHLIST variable)
 latest price as today's provisional close, and sends an e-mail when SMA 50 has crossed SMA 200.
 
 state.json remembers which side each ticker was on, so a cross is reported once.
-One e-mail per ticker per day at most, even if the averages touch several times.
+A cross counts only once SMA 50 is 0.1% past SMA 200: when the two averages are almost
+equal, the intraday price can flip the sign back and forth, which would send an alert and
+its opposite a few hours apart. One e-mail per ticker per session at most.
 
 Configuration (environment variables or GitHub Actions secrets):
     SMTP_HOST, SMTP_PORT    smtp.gmail.com, 465
@@ -36,6 +38,7 @@ from .universe import NAMES, UNIVERSE
 
 DIGEST_HOUR_UTC = 21.25     # first run after the US close
 HISTORY_SIZE = 200
+BAND = 0.001               # gap needed to confirm a cross (0.1%)
 FOOTER = "Based on the latest price, confirmed at the close. Educational project, not investment advice."
 
 
@@ -97,7 +100,7 @@ def send_cross_alert(golden: list[dict], death: list[dict], prefix: str = "") ->
 
 def check(state: dict, rows: list[dict], now: datetime) -> tuple[list[dict], list[dict]]:
     """Update `state` and return the (golden, death) crosses to report."""
-    today = now.strftime("%Y-%m-%d")
+    today = (now - timedelta(hours=7)).strftime("%Y-%m-%d")   # US session, even for a late run after midnight UTC
     tickers = state.setdefault("tickers", {})
     golden, death = [], []
     for r in rows:
@@ -105,16 +108,14 @@ def check(state: dict, rows: list[dict], now: datetime) -> tuple[list[dict], lis
         if prev is None:                        # first time seen: nothing to compare with
             tickers[r["ticker"]] = {"sign": r["sign"], "last_alert": None}
             continue
-        if r["sign"] == prev["sign"]:
-            continue
-        prev["sign"] = r["sign"]
-        if prev.get("last_alert") == today:     # the averages are touching: no repeat today
-            continue
-        prev["last_alert"] = today
-        (golden if r["sign"] > 0 else death).append(r)
+        side = 1 if r["gap"] > BAND else -1 if r["gap"] < -BAND else prev["sign"]
+        if side == prev["sign"] or prev.get("last_alert") == today:
+            continue                            # no change, or already one alert this session (retried next session)
+        prev["sign"], prev["last_alert"] = side, today
+        (golden if side > 0 else death).append(r)
         state.setdefault("history", []).insert(0, {
             "time": now.strftime("%Y-%m-%d %H:%M"), "ticker": r["ticker"],
-            "type": "golden" if r["sign"] > 0 else "death", "price": r["price"]})
+            "type": "golden" if side > 0 else "death", "price": r["price"]})
     state["history"] = state.get("history", [])[:HISTORY_SIZE]
     return golden, death
 

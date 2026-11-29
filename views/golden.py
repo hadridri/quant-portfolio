@@ -6,6 +6,7 @@ from views.common import (BLUE, GREEN, GREY, NAMES, PEA, ORANGE, RED, DataError,
                           get_sma_portfolio, label, md, num, pct, show_chart, ticker_options)
 
 st.title("Golden cross")
+st.caption("Skills: trend-following backtest after costs, scanner on 298 tickers, automated e-mail alerts with GitHub Actions.")
 st.write("Golden cross: the 50-day average moves above the 200-day average, the trend turns up. Death cross: the opposite.")
 
 # ---------- E-mail alerts ----------

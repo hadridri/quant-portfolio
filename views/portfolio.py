@@ -8,6 +8,7 @@ from views.common import (BLUE, GREY, GREEN, ORANGE, RED, DataError, active, get
                           pct, save_portfolio, set_active, show_chart, ticker_options)
 
 st.title("Portfolio & VaR")
+st.caption("Skills: Monte Carlo VaR and Expected Shortfall, Sharpe optimisation with SciPy, walk-forward backtest, pandas, Plotly.")
 
 # ---------- Step 1 ----------
 st.header("Step 1. Build your portfolio")

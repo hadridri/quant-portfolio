@@ -1,10 +1,10 @@
 # Golden / death cross e-mail alerts, run by GitHub so the laptop can stay off.
 #
-# GitHub drops many scheduled runs (a 15-minute cron ran only 2-3 times a day), so one
-# run stays open during market hours and checks every 5 minutes by itself. A job lasts
-# at most 6 hours: before that, the run starts the next one. The cron lines start the
-# day at 06:00 UTC and restart the loop if it ever stops; a run that finds another one
-# already checking stops at once.
+# GitHub drops most scheduled runs (a 15-minute cron ran 2-3 times a day, a 06:00 start
+# often fired after 16:00), so one run stays open and checks every 5 minutes by itself
+# from 06:00 to 21:20 UTC, sleeping in between, from Sunday evening to Friday evening.
+# A job lasts at most 6 hours: before that, the run starts the next one. The cron lines
+# only (re)start the chain; a run that finds another one already active stops at once.
 #
 # Secrets: SMTP_USER, SMTP_PASSWORD (Gmail App Password), ALERT_TO.
 # Variables (optional): WATCHLIST (extra tickers), DAILY_DIGEST ("0" to disable the daily summary).
@@ -13,8 +13,8 @@ name: SMA crossover alert
 
 on:
   schedule:
-    - cron: "0 6 * * 1-5"
-    - cron: "17 7-20 * * 1-5"
+    - cron: "*/20 18-23 * * 0"     # Sunday evening: several tries, one is enough
+    - cron: "17 * * * 1-5"
   workflow_dispatch:
     inputs:
       mode:
@@ -71,7 +71,7 @@ jobs:
         if: env.MODE == 'test'
         run: python -m quant.alert --test
 
-      - name: Check every 5 minutes until the US close
+      - name: Check every 5 minutes during market hours
         if: env.MODE != 'test'
         run: |
           git fetch -q --depth=1 origin alerts-data && git show FETCH_HEAD:state.json > state.json || rm -f state.json
@@ -86,17 +86,25 @@ jobs:
           in_window() {   # weekdays, 06:00 to 21:20 UTC: Europe open to just after the US close
             [ "$(date -u +%u)" -le 5 ] && [ "$(date -u +%H%M)" -ge 0600 ] && [ "$(date -u +%H%M)" -lt 2120 ]
           }
-
-          stop_at=$(( $(date +%s) + 340 * 60 ))      # stay under the 6-hour job limit
-          while :; do
+          weekend() {     # Friday 21:20 to Sunday 18:00 UTC: let the chain stop
+            d=$(date -u +%u); hm=$(date -u +%H%M)
+            { [ "$d" = 5 ] && [ "$hm" -ge 2120 ]; } || [ "$d" = 6 ] || { [ "$d" = 7 ] && [ "$hm" -lt 1800 ]; }
+          }
+          check() {
             python -m quant.alert || echo "Check failed, next try in 5 minutes."
             [ -f scan.json ] && { publish || echo "Publish failed."; }
-            in_window || exit 0                      # after the close: last check (and daily summary) done
+          }
+
+          stop_at=$(( $(date +%s) + 340 * 60 ))      # stay under the 6-hour job limit
+          check                                      # always one check, even off hours
+          while :; do
+            weekend && exit 0
             if [ "$(date +%s)" -ge "$stop_at" ]; then
               gh workflow run sma-alert.yml -R "$GITHUB_REPOSITORY" -f mode=chain
               exit 0
             fi
             sleep $(( 300 - $(date +%s) % 300 + 20 ))
+            in_window && check
           done
 
       # GitHub pauses schedules after 60 days without commits on the default branch
